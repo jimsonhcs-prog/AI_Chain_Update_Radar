@@ -99,7 +99,6 @@ body {
 }
 
 .dashboard-title {
-  color: var(--text-primary);
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -492,6 +491,7 @@ td:first-child {
    隱藏列（搜尋篩選用）
    ============================================================ */
 tr.hidden-row { display: none; }
+.league-block.hidden-block { display: none; }
 
 /* ============================================================
    手機響應式
@@ -533,7 +533,7 @@ tr.hidden-row { display: none; }
 <div class="hero-stat-item hero-stat-up">
 <span>🔥 上漲</span>
 <span class="stat-num">4</span>
-<span>家  |  強勢 &gt;5%</span>
+<span>家  |  強勢 ≥5%</span>
 <span class="stat-num">0</span>
 <span>家</span>
 </div>
@@ -1139,16 +1139,28 @@ function applyFilters() {
   const rows = document.querySelectorAll('#mainTable tbody tr');
 
   rows.forEach(row => {
-    const text = row.textContent.toLowerCase();
+    // 大聯盟模式時隱藏小聯盟區塊，其餘模式顯示全部區塊
+    const leagueBlocks = row.querySelectorAll('.league-block');
+    leagueBlocks.forEach(block => {
+      const isMinor = block.querySelector('.minor-l') !== null;
+      block.classList.toggle('hidden-block', currentMode === 'major' && isMinor);
+    });
 
-    // 文字搜尋過濾
-    const matchSearch = !q || text.includes(q);
+    // 文字搜尋過濾（大聯盟模式下不比對已隱藏的小聯盟文字）
+    let searchableText;
+    if (currentMode === 'major') {
+      const clone = row.cloneNode(true);
+      clone.querySelectorAll('.league-block.hidden-block').forEach(el => el.remove());
+      searchableText = clone.textContent.toLowerCase();
+    } else {
+      searchableText = row.textContent.toLowerCase();
+    }
+    const matchSearch = !q || searchableText.includes(q);
 
     // 模式過濾
     let matchMode = true;
     if (currentMode === 'hot') {
-      matchMode = row.querySelector('.quant-data') &&
-        [...row.querySelectorAll('.quant-data')].some(s => s.textContent.includes('🔥'));
+      matchMode = [...row.querySelectorAll('.quant-data')].some(s => s.textContent.includes('🔥'));
     } else if (currentMode === 'risk') {
       matchMode = [...row.querySelectorAll('.quant-data')].some(s => s.textContent.includes('⚠️'));
     } else if (currentMode === 'major') {

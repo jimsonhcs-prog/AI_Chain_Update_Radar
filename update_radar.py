@@ -3,17 +3,27 @@ import time
 import math
 import json
 import re
+from datetime import datetime, timedelta, timezone
 import concurrent.futures
 import yfinance as yf
 from bs4 import BeautifulSoup
 
 # ==========================================
 # 參數與設定
-# =========================================
+# ==========================================
 HTML_FILE = "index.html"
 OUTPUT_FILE = "index.html"
 CACHE_FILE = "ticker_cache.json"
 MARKET_TXT = "台股清單.txt"
+
+# 使用 7d 確保跨時區（台/日/韓/美股）與連假休市時仍能取得至少兩個交易日收盤價
+DOWNLOAD_PERIOD = "7d"
+
+# 股息快取有效天數與單次執行線上更新上限（避免觸發 Yahoo Finance Rate Limit）
+DIVIDEND_CACHE_TTL_DAYS = 30
+MAX_DIVIDEND_REFRESH_PER_RUN = 40
+
+TAIPEI_TZ = timezone(timedelta(hours=8))
 
 
 def load_market_map(txt_path=MARKET_TXT):
@@ -38,105 +48,189 @@ def load_market_map(txt_path=MARKET_TXT):
     return market_map
 
 
-def parse_html_for_dividends(soup, market_map, cache_path=CACHE_FILE):
+def find_ticker_tags(soup):
     """
-    從現有的 HTML 網頁中解析 quant-data 標籤，提取已有的殖利率與股價，
-    並計算出每股配息金額 (dividend_rate) 寫入本地快取。
+    找出所有個股連結 <a> 標籤（相容 class='ticker' 與 class='global-ticker'）。
+    """
+    return soup.find_all(
+        'a',
+        class_=lambda c: c and ('ticker' in c.split() or 'global-ticker' in c.split())
+    )
+
+
+def resolve_ticker_from_tag(tag, market_map):
+    """
+    從 <a> 標籤的 href 解析出對應的 Yahoo Finance Ticker 代號。
+    """
+    href = tag.get('href', '')
+    if 'statementdog.com/analysis/' in href:
+        code = href.rstrip('/').split('/')[-1]
+        return market_map.get(code, f"{code}.TW")
+    if 'finance.yahoo.com/quote/' in href:
+        return href.rstrip('/').split('/')[-1]
+    return None
+
+
+def load_dividend_cache(cache_path=CACHE_FILE):
+    """
+    載入股息快取，並自動清除舊版非字典格式（例如字串對照）的殘留項目。
     """
     cache = {}
+    cleaned = False
     if os.path.exists(cache_path):
         try:
             with open(cache_path, 'r', encoding='utf-8') as f:
-                cache = json.load(f)
-        except Exception:
-            pass
+                raw = json.load(f)
+            if isinstance(raw, dict):
+                for key, val in raw.items():
+                    if isinstance(val, dict):
+                        cache[key] = val
+                    else:
+                        cleaned = True
+            else:
+                cleaned = True
+        except Exception as e:
+            print(f"[WARNING] 讀取快取檔案失敗，將重建快取: {e}")
+            cleaned = True
+    return cache, cleaned
 
-    a_tags = soup.find_all('a', class_=lambda c: c and 'ticker' in c.split())
+
+def save_dividend_cache(cache, cache_path=CACHE_FILE):
+    """
+    將股息快取寫入 JSON 檔案。
+    """
+    try:
+        with open(cache_path, 'w', encoding='utf-8') as f:
+            json.dump(cache, f, ensure_ascii=False, indent=2, sort_keys=True)
+    except Exception as e:
+        print(f"[WARNING] 寫入快取檔案失敗: {e}")
+
+
+def is_cache_fresh(entry, today):
+    """
+    判斷快取項目是否由 Yahoo Finance 取得且尚未超過有效天數。
+    """
+    if not isinstance(entry, dict) or entry.get('dividend_rate') is None:
+        return False
+    updated_at = entry.get('updated_at')
+    if not updated_at:
+        return False
+    try:
+        updated_date = datetime.strptime(updated_at, '%Y-%m-%d').date()
+        return (today - updated_date).days < DIVIDEND_CACHE_TTL_DAYS
+    except ValueError:
+        return False
+
+
+def parse_html_for_dividends(soup, market_map, cache):
+    """
+    針對快取中尚無資料的個股，從現有 HTML 的 quant-data 標籤提取非零殖利率作為初始參考值。
+    （不寫入 updated_at，後續執行時會依配額逐步向 Yahoo Finance 校準為精確每股配息。）
+    """
+    a_tags = find_ticker_tags(soup)
     span_pattern = re.compile(r"\[\$?([\d\.]+)\s*\|\s*([▲▼\-]?\s*[\d\.]+)%\s*\|\s*殖\s*([\d\.]+)%\]")
-    
+
     updated_cache = False
     for tag in a_tags:
-        href = tag.get('href', '')
-        resolved_ticker = None
-        
-        if 'statementdog.com/analysis/' in href:
-            code = href.rstrip('/').split('/')[-1]
-            resolved_ticker = market_map.get(code, f"{code}.TW")
-        elif 'finance.yahoo.com/quote/' in href:
-            resolved_ticker = href.rstrip('/').split('/')[-1]
-
+        resolved_ticker = resolve_ticker_from_tag(tag, market_map)
         if not resolved_ticker:
             continue
 
-        # 若 cache 中此 ticker 的格式不是 dict，則將其重置
         ticker_entry = cache.get(resolved_ticker)
-        if not isinstance(ticker_entry, dict):
-            ticker_entry = {}
-            cache[resolved_ticker] = ticker_entry
+        if isinstance(ticker_entry, dict) and ticker_entry.get('dividend_rate') is not None:
+            continue
 
-        # 若 cache 中還沒有此 ticker 的股息資訊，則從 HTML 解析
-        if ticker_entry.get('dividend_rate') is None:
-            span = tag.find_next_sibling('span', class_='quant-data')
-            if span:
-                match = span_pattern.search(span.text)
-                if match:
-                    try:
-                        price = float(match.group(1))
-                        yield_pct = float(match.group(3))
-                        # 股息 = 股價 * 殖利率 / 100
+        span = tag.find_next_sibling('span', class_='quant-data')
+        if span:
+            match = span_pattern.search(span.text)
+            if match:
+                try:
+                    price = float(match.group(1))
+                    yield_pct = float(match.group(3))
+                    if price > 0 and yield_pct > 0:
                         div_rate = round((price * yield_pct / 100.0), 4)
                         cache[resolved_ticker] = {
                             "dividend_rate": div_rate,
                             "last_price": price,
-                            "yield_pct": yield_pct
+                            "yield_pct": yield_pct,
+                            "source": "html_seed"
                         }
                         updated_cache = True
-                    except Exception:
-                        pass
+                except Exception:
+                    pass
 
-    if updated_cache:
-        try:
-            with open(cache_path, 'w', encoding='utf-8') as f:
-                json.dump(cache, f, ensure_ascii=False, indent=2)
-            print(f"已從 HTML 提取股息資訊並儲存至 {cache_path}。")
-        except Exception as e:
-            print(f"[WARNING] 寫入快取檔案失敗: {e}")
-            
-    return cache
+    return updated_cache
 
 
-def get_new_ticker_dividend(ticker, cache, cache_path=CACHE_FILE):
+def extract_dividend_rate_from_info(info, fallback_price):
     """
-    針對全新加入且無快取的個股，發送一次線上 Ticker.info 請求獲取股息，並寫入快取中。
-    為了避免被封鎖，每次請求後會延遲 1 秒。
+    從 yfinance Ticker.info 安全提取每股年度配息金額。
+    優先採用金額欄位（trailingAnnualDividendRate / dividendRate），
+    避免 dividendYield 在不同 yfinance 版本間的百分比/小數單位歧義。
+    """
+    for rate_key in ('trailingAnnualDividendRate', 'dividendRate'):
+        val = info.get(rate_key)
+        if isinstance(val, (int, float)) and not math.isnan(val) and val > 0:
+            return round(float(val), 4)
+
+    price = info.get('previousClose') or info.get('regularMarketPreviousClose') or fallback_price
+    if not isinstance(price, (int, float)) or math.isnan(price) or price <= 0:
+        return 0.0
+
+    # trailingAnnualDividendYield 在 yfinance 中固定為小數（例如 0.035 = 3.5%）
+    trailing_yield = info.get('trailingAnnualDividendYield')
+    if isinstance(trailing_yield, (int, float)) and not math.isnan(trailing_yield) and trailing_yield > 0:
+        return round(float(trailing_yield) * float(price), 4)
+
+    # 新版 yfinance 的 dividendYield 為百分比數值（例如 3.5 = 3.5%）
+    div_yield = info.get('dividendYield')
+    if isinstance(div_yield, (int, float)) and not math.isnan(div_yield) and div_yield > 0:
+        return round((float(div_yield) / 100.0) * float(price), 4)
+
+    return 0.0
+
+
+def get_ticker_dividend(ticker, curr_price, cache, today, refresh_budget, cache_dirty):
+    """
+    取得個股每股年度配息：
+    1. 若快取有效（30 天內由 yfinance 更新），直接回傳快取值。
+    2. 若無快取或已過期，且本次仍有線上更新配額，則呼叫 yfinance 取得最新配息並更新快取。
+    3. 若超過單次配額，暫時沿用舊快取（或 0.0），留待下次排程續抓。
     """
     ticker_entry = cache.get(ticker)
-    if isinstance(ticker_entry, dict) and ticker_entry.get('dividend_rate') is not None:
+    if is_cache_fresh(ticker_entry, today):
         return ticker_entry['dividend_rate']
 
+    if refresh_budget[0] <= 0:
+        if isinstance(ticker_entry, dict) and ticker_entry.get('dividend_rate') is not None:
+            return ticker_entry['dividend_rate']
+        return 0.0
+
+    refresh_budget[0] -= 1
     try:
-        print(f"-> 線上獲取新個股 {ticker} 股息資訊中...")
+        print(f"-> 線上更新 {ticker} 股息資訊中（剩餘配額: {refresh_budget[0]}）...")
         stock = yf.Ticker(ticker)
-        info = stock.info
-        yield_val = info.get('trailingAnnualDividendYield', 0.0)
-        if not yield_val:
-            yield_val = info.get('dividendYield', 0.0)
-            
-        price = info.get('previousClose') or info.get('regularMarketPreviousClose') or 1.0
-        div_rate = round(yield_val * price, 4) if yield_val else 0.0
-        
+        info = stock.info or {}
+        div_rate = extract_dividend_rate_from_info(info, curr_price)
+        price_ref = curr_price if curr_price and curr_price > 0 else (
+            info.get('previousClose') or info.get('regularMarketPreviousClose') or 0.0
+        )
+        yield_pct = round((div_rate / price_ref) * 100, 2) if (div_rate and price_ref > 0) else 0.0
+
         cache[ticker] = {
             "dividend_rate": div_rate,
-            "last_price": price,
-            "yield_pct": round(yield_val * 100, 2)
+            "last_price": round(float(price_ref), 2) if price_ref else 0.0,
+            "yield_pct": yield_pct,
+            "updated_at": today.strftime('%Y-%m-%d'),
+            "source": "yfinance"
         }
-        with open(cache_path, 'w', encoding='utf-8') as f:
-            json.dump(cache, f, ensure_ascii=False, indent=2)
-            
-        time.sleep(1.0)  # 安全間隔
+        cache_dirty[0] = True
+        time.sleep(1.0)  # 安全間隔，避免觸發 Rate Limit
         return div_rate
     except Exception as e:
-        print(f"[WARNING] 線上獲取 {ticker} 股息失敗 (設為 0.0): {e}")
+        print(f"[WARNING] 線上獲取 {ticker} 股息失敗: {e}")
+        if isinstance(ticker_entry, dict) and ticker_entry.get('dividend_rate') is not None:
+            return ticker_entry['dividend_rate']
         return 0.0
 
 
@@ -146,14 +240,16 @@ def download_single_ticker_fallback(ticker):
     """
     try:
         stock = yf.Ticker(ticker)
-        hist = stock.history(period="2d")
-        if len(hist) >= 2:
-            prev_close = hist['Close'].iloc[-2]
-            curr_price = hist['Close'].iloc[-1]
-            return ticker, prev_close, curr_price
-        elif len(hist) == 1:
-            curr_price = hist['Close'].iloc[0]
-            return ticker, curr_price, curr_price
+        hist = stock.history(period=DOWNLOAD_PERIOD)
+        if hist is not None and not hist.empty and 'Close' in hist:
+            closes = hist['Close'].dropna()
+            if len(closes) >= 2:
+                prev_close = float(closes.iloc[-2])
+                curr_price = float(closes.iloc[-1])
+                return ticker, prev_close, curr_price
+            elif len(closes) == 1:
+                curr_price = float(closes.iloc[0])
+                return ticker, curr_price, curr_price
     except Exception:
         pass
     return ticker, None, None
@@ -187,7 +283,9 @@ def generate_span_tag(price, pct_change, yield_pct):
 
 def main():
     start_time = time.time()
-    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] 開始更新 AI 量化總表...")
+    now_tw = datetime.now(TAIPEI_TZ)
+    today_tw = now_tw.date()
+    print(f"[{now_tw.strftime('%Y-%m-%d %H:%M:%S')} UTC+8] 開始更新 AI 量化總表...")
 
     if not os.path.exists(HTML_FILE):
         print(f"[ERROR] 找不到 HTML 檔案: {HTML_FILE}")
@@ -199,68 +297,71 @@ def main():
     # 1. 載入台股清單對照字典
     market_map = load_market_map(MARKET_TXT)
 
-    # 2. 從 HTML 解析已有股息資訊並建立快取
-    dividend_cache = parse_html_for_dividends(soup, market_map, CACHE_FILE)
+    # 2. 載入並清理股息快取，並從 HTML 補齊初始種子值
+    dividend_cache, cache_cleaned = load_dividend_cache(CACHE_FILE)
+    seeded_from_html = parse_html_for_dividends(soup, market_map, dividend_cache)
+    cache_dirty = [cache_cleaned or seeded_from_html]
 
     # 3. 收集所有 Ticker，並建立 Ticker 與 a 標籤的映射
-    a_tags = soup.find_all('a', class_=lambda c: c and 'ticker' in c.split())
+    a_tags = find_ticker_tags(soup)
     ticker_to_tags = {}
     all_tickers = set()
 
     for tag in a_tags:
-        href = tag.get('href', '')
-        resolved_ticker = None
-        if 'statementdog.com/analysis/' in href:
-            code = href.rstrip('/').split('/')[-1]
-            resolved_ticker = market_map.get(code, f"{code}.TW")
-        elif 'finance.yahoo.com/quote/' in href:
-            resolved_ticker = href.rstrip('/').split('/')[-1]
-
+        resolved_ticker = resolve_ticker_from_tag(tag, market_map)
         if resolved_ticker:
             all_tickers.add(resolved_ticker)
-            if resolved_ticker not in ticker_to_tags:
-                ticker_to_tags[resolved_ticker] = []
-            ticker_to_tags[resolved_ticker].append(tag)
+            ticker_to_tags.setdefault(resolved_ticker, []).append(tag)
 
-    all_tickers_list = list(all_tickers)
+    all_tickers_list = sorted(all_tickers)
     print(f"共解析出 {len(all_tickers_list)} 檔不重複個股標籤。")
 
-    # 4. 批次下載價格數據 (單一請求)
-    print("正在透過單一批次請求下載所有價格數據...")
+    # 4. 批次下載價格數據（period=7d 確保跨時區與連假皆可取得前一日與最新收盤價）
+    print(f"正在透過單一批次請求下載所有價格數據 (period={DOWNLOAD_PERIOD})...")
     price_data = {}
-    try:
-        # 使用 group_by='ticker' 來一次下載所有 Tickers
-        batch_df = yf.download(all_tickers_list, period="2d", group_by='ticker', progress=False)
-        
-        # 提取資料
-        for ticker in all_tickers_list:
-            try:
-                # 判斷是單一 Ticker 還是 MultiIndex DataFrame
-                if len(all_tickers_list) == 1:
-                    df = batch_df
-                else:
-                    df = batch_df[ticker]
-                
-                df = df.dropna(subset=['Close'])
-                if len(df) >= 2:
-                    prev_close = df['Close'].iloc[-2]
-                    curr_price = df['Close'].iloc[-1]
-                    price_data[ticker] = (prev_close, curr_price)
-                elif len(df) == 1:
-                    curr_price = df['Close'].iloc[0]
-                    price_data[ticker] = (curr_price, curr_price)
-            except Exception:
-                pass
-    except Exception as e:
-        print(f"[WARNING] 批次下載出錯，將啟動 Fallback 回退機制: {e}")
+    if all_tickers_list:
+        try:
+            batch_df = yf.download(
+                all_tickers_list,
+                period=DOWNLOAD_PERIOD,
+                group_by='ticker',
+                progress=False
+            )
 
-    # 5. 針對下載失敗或缺失的個股，啟動 Fallback 單一補抓重試
+            for ticker in all_tickers_list:
+                try:
+                    if len(all_tickers_list) == 1:
+                        df = batch_df
+                    else:
+                        df = batch_df[ticker]
+
+                    if df is None or df.empty or 'Close' not in df:
+                        continue
+
+                    closes = df['Close'].dropna()
+                    if len(closes) >= 2:
+                        prev_close = float(closes.iloc[-2])
+                        curr_price = float(closes.iloc[-1])
+                        price_data[ticker] = (prev_close, curr_price)
+                    elif len(closes) == 1:
+                        curr_price = float(closes.iloc[0])
+                        price_data[ticker] = (curr_price, curr_price)
+                except Exception:
+                    pass
+        except Exception as e:
+            print(f"[WARNING] 批次下載出錯，將啟動 Fallback 回退機制: {e}")
+
+    # 5. 針對下載失敗或缺失的個股，啟動低頻率安全回退重試
     missing_tickers = [t for t in all_tickers_list if t not in price_data]
     if missing_tickers:
         print(f"共有 {len(missing_tickers)} 檔個股價格缺失，啟動低頻率安全回退重試...")
-        # 限制 concurrent 數為 3，並且帶有 delay，絕對不觸發 Rate Limit
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
-            futures = {executor.submit(download_single_ticker_fallback, t): t for t in missing_tickers}
+            futures = {}
+            for idx, t in enumerate(missing_tickers):
+                if idx > 0:
+                    time.sleep(0.35)  # 實際於發送請求前節流，避免同時湧入過多連線
+                futures[executor.submit(download_single_ticker_fallback, t)] = t
+
             for future in concurrent.futures.as_completed(futures):
                 ticker = futures[future]
                 try:
@@ -272,29 +373,41 @@ def main():
                         print(f"  [RETRY FAILED] {t}")
                 except Exception as e:
                     print(f"  [RETRY ERROR] {ticker}: {e}")
-                time.sleep(0.5)  # 每次補抓間隔 0.5 秒
 
     # 6. 計算與更新 HTML 標籤
     up_count = 0
     down_count = 0
     strong_count = 0
     success_count = 0
+    refresh_budget = [MAX_DIVIDEND_REFRESH_PER_RUN]
 
-    for ticker, (prev_close, curr_price) in price_data.items():
-        if curr_price is None or math.isnan(curr_price):
+    # 優先將完全沒有股息紀錄（或未校準）的個股排入更新，其餘依排序處理
+    ordered_tickers = sorted(
+        price_data.keys(),
+        key=lambda t: (
+            0 if t not in dividend_cache else (1 if not dividend_cache[t].get('updated_at') else 2),
+            t
+        )
+    )
+
+    for ticker in ordered_tickers:
+        prev_close, curr_price = price_data[ticker]
+        if curr_price is None or math.isnan(curr_price) or curr_price <= 0:
             continue
 
         # 計算漲跌幅
-        if prev_close is not None and not math.isnan(prev_close) and prev_close != 0:
+        if prev_close is not None and not math.isnan(prev_close) and prev_close > 0:
             pct_change = round(((curr_price - prev_close) / prev_close) * 100, 2)
         else:
             pct_change = 0.0
 
-        # 獲取或更新該個股股利資訊 (Lazy-load 快取)
-        div_rate = get_new_ticker_dividend(ticker, dividend_cache, CACHE_FILE)
-        
-        # 計算殖利率 = 股利 / 最新股價 * 100
-        yield_pct = round((div_rate / curr_price) * 100, 2) if div_rate else 0.0
+        # 獲取或更新該個股股利資訊 (Lazy-load + TTL 快取)
+        div_rate = get_ticker_dividend(
+            ticker, curr_price, dividend_cache, today_tw, refresh_budget, cache_dirty
+        )
+
+        # 計算殖利率 = 每股配息 / 最新股價 * 100
+        yield_pct = round((div_rate / curr_price) * 100, 2) if (div_rate and curr_price > 0) else 0.0
 
         success_count += 1
         if pct_change > 0:
@@ -318,8 +431,13 @@ def main():
                 else:
                     tag.insert_after(new_span_soup)
 
-    # 7. 更新 Hero 數據面板
+    if cache_dirty[0]:
+        save_dividend_cache(dividend_cache, CACHE_FILE)
+        print(f"已更新並儲存股息快取至 {CACHE_FILE}（共 {len(dividend_cache)} 筆）。")
+
+    # 7. 更新 Hero 數據面板（使用台灣時間 UTC+8 與正確符號 ≥5%）
     neutral_count = success_count - up_count - down_count
+    updated_time_str = datetime.now(TAIPEI_TZ).strftime('%Y-%m-%d %H:%M (UTC+8)')
     hero_html = f"""
   <div class="hero-stats">
     <div class="hero-stat-item hero-stat-total">
@@ -330,7 +448,7 @@ def main():
     <div class="hero-stat-item hero-stat-up">
       <span>🔥 上漲</span>
       <span class="stat-num">{up_count}</span>
-      <span>家 &nbsp;|&nbsp; 強勢 &gt;5%</span>
+      <span>家 &nbsp;|&nbsp; 強勢 ≥5%</span>
       <span class="stat-num">{strong_count}</span>
       <span>家</span>
     </div>
@@ -341,7 +459,7 @@ def main():
     </div>
     <div class="hero-stat-item hero-stat-time">
       <span>⏱ 更新</span>
-      <span class="stat-num">{time.strftime('%Y-%m-%d %H:%M')}</span>
+      <span class="stat-num">{updated_time_str}</span>
     </div>
   </div>
     """
@@ -361,7 +479,7 @@ def main():
 
     elapsed_time = round(time.time() - start_time, 2)
     print(f"\n{'='*50}")
-    print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] 更新完畢！總耗時: {elapsed_time} 秒")
+    print(f"[{datetime.now(TAIPEI_TZ).strftime('%Y-%m-%d %H:%M:%S')} UTC+8] 更新完畢！總耗時: {elapsed_time} 秒")
     print(f"  總個股: {len(all_tickers_list)} 檔 | 成功: {success_count} | 失敗: {len(all_tickers_list) - success_count}")
     print(f"  今日上漲: {up_count} | 今日下跌: {down_count} | 平盤: {neutral_count}")
     print(f"  強勢 (>=5%): {strong_count} 檔")
