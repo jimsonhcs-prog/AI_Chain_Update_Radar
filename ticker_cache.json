@@ -58,12 +58,6 @@
     "updated_at": "2026-12-23",
     "yield_pct": 4.33
   },
-  "1536.TW": {
-    "dividend_rate": 83.3444,
-    "last_price": 40.3,
-    "source": "html_seed",
-    "yield_pct": 206.81
-  },
   "1560.TW": {
     "dividend_rate": 4.94,
     "last_price": 555.0,
@@ -121,12 +115,6 @@
     "last_price": 48.65,
     "source": "html_seed",
     "yield_pct": 2.34
-  },
-  "1722.TW": {
-    "dividend_rate": 199.7905,
-    "last_price": 36.35,
-    "source": "html_seed",
-    "yield_pct": 549.63
   },
   "1723.TW": {
     "dividend_rate": 1.883,
@@ -203,12 +191,6 @@
     "source": "html_seed",
     "yield_pct": 1.94
   },
-  "2329.TW": {
-    "dividend_rate": 99.9788,
-    "last_price": 28.95,
-    "source": "html_seed",
-    "yield_pct": 345.35
-  },
   "2330.TW": {
     "dividend_rate": 25.6815,
     "last_price": 2195.0,
@@ -241,12 +223,6 @@
     "last_price": 1840.0,
     "source": "html_seed",
     "yield_pct": 0.88
-  },
-  "2352.TW": {
-    "dividend_rate": 354.9612,
-    "last_price": 28.3,
-    "source": "html_seed",
-    "yield_pct": 1254.28
   },
   "2353.TW": {
     "dividend_rate": 1.3572,
@@ -336,12 +312,6 @@
     "source": "html_seed",
     "yield_pct": 0.72
   },
-  "2393.TW": {
-    "dividend_rate": 521.1271,
-    "last_price": 60.1,
-    "source": "html_seed",
-    "yield_pct": 867.1
-  },
   "2395.TW": {
     "dividend_rate": 9.6389,
     "last_price": 853.0,
@@ -373,12 +343,6 @@
     "last_price": 124.5,
     "source": "html_seed",
     "yield_pct": 4.71
-  },
-  "2428.TW": {
-    "dividend_rate": 745.28,
-    "last_price": 160.0,
-    "source": "html_seed",
-    "yield_pct": 465.8
   },
   "2441.TW": {
     "dividend_rate": 2.9974,
@@ -933,18 +897,6 @@
     "source": "html_seed",
     "yield_pct": 5.68
   },
-  "6285.TW": {
-    "dividend_rate": 479.7086,
-    "last_price": 277.0,
-    "source": "html_seed",
-    "yield_pct": 173.18
-  },
-  "6409.TW": {
-    "dividend_rate": 4302.8982,
-    "last_price": 774.0,
-    "source": "html_seed",
-    "yield_pct": 555.93
-  },
   "6411.TWO": {
     "dividend_rate": 2.42,
     "last_price": 60.2,
@@ -969,12 +921,6 @@
     "source": "html_seed",
     "yield_pct": 4.24
   },
-  "6449.TW": {
-    "dividend_rate": 348.1863,
-    "last_price": 115.5,
-    "source": "html_seed",
-    "yield_pct": 301.46
-  },
   "6488.TWO": {
     "dividend_rate": 9.1609,
     "last_price": 569.0,
@@ -986,12 +932,6 @@
     "last_price": 5899.0,
     "source": "html_seed",
     "yield_pct": 0.83
-  },
-  "6526.TW": {
-    "dividend_rate": 1252.9218,
-    "last_price": 841.0,
-    "source": "html_seed",
-    "yield_pct": 148.98
   },
   "6584.TWO": {
     "dividend_rate": 2.8613,
@@ -1065,12 +1005,6 @@
     "source": "html_seed",
     "yield_pct": 0.3
   },
-  "6873.TW": {
-    "dividend_rate": 492.8137,
-    "last_price": 37.8,
-    "source": "html_seed",
-    "yield_pct": 1303.74
-  },
   "6981.T": {
     "dividend_rate": 62.8096,
     "last_price": 5608.0,
@@ -1089,12 +1023,6 @@
     "source": "html_seed",
     "yield_pct": 7.38
   },
-  "8039.TW": {
-    "dividend_rate": 250.101,
-    "last_price": 135.0,
-    "source": "html_seed",
-    "yield_pct": 185.26
-  },
   "8150.TW": {
     "dividend_rate": 1.1923,
     "last_price": 64.8,
@@ -1107,12 +1035,6 @@
     "source": "html_seed",
     "yield_pct": 3.24
   },
-  "8234.TWO": {
-    "dividend_rate": 59.4752,
-    "last_price": 82.8,
-    "source": "html_seed",
-    "yield_pct": 71.83
-  },
   "8271.TW": {
     "dividend_rate": 4.466,
     "last_price": 145.0,
@@ -1124,12 +1046,6 @@
     "last_price": 1530.0,
     "source": "html_seed",
     "yield_pct": 1.56
-  },
-  "9933.TW": {
-    "dividend_rate": 106.9167,
-    "last_price": 59.7,
-    "source": "html_seed",
-    "yield_pct": 179.09
   },
   "9958.TW": {
     "dividend_rate": 4.4918,

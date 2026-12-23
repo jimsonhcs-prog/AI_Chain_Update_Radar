@@ -19,9 +19,10 @@ MARKET_TXT = "台股清單.txt"
 # 使用 7d 確保跨時區（台/日/韓/美股）與連假休市時仍能取得至少兩個交易日收盤價
 DOWNLOAD_PERIOD = "7d"
 
-# 股息快取有效天數與單次執行線上更新上限（避免觸發 Yahoo Finance Rate Limit）
+# 股息快取有效天數、單次線上更新上限、合理殖利率上限（過濾異常污染資料）
 DIVIDEND_CACHE_TTL_DAYS = 30
 MAX_DIVIDEND_REFRESH_PER_RUN = 40
+MAX_SANE_YIELD_PCT = 30.0
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
@@ -50,7 +51,7 @@ def load_market_map(txt_path=MARKET_TXT):
 
 def find_ticker_tags(soup):
     """
-    找出所有個股連結 <a> 標籤（相容 class='ticker' 與 class='global-ticker'）。
+    找出所有個股連結 <a> 標籤（相容 stock-card / ticker / global-ticker）。
     """
     return soup.find_all(
         'a',
@@ -73,7 +74,7 @@ def resolve_ticker_from_tag(tag, market_map):
 
 def load_dividend_cache(cache_path=CACHE_FILE):
     """
-    載入股息快取，並自動清除舊版非字典格式（例如字串對照）的殘留項目。
+    載入股息快取，並自動清除舊版非字典格式或殖利率異常（> 30%）的項目。
     """
     cache = {}
     cleaned = False
@@ -83,10 +84,14 @@ def load_dividend_cache(cache_path=CACHE_FILE):
                 raw = json.load(f)
             if isinstance(raw, dict):
                 for key, val in raw.items():
-                    if isinstance(val, dict):
-                        cache[key] = val
-                    else:
+                    if not isinstance(val, dict):
                         cleaned = True
+                        continue
+                    yield_pct = val.get('yield_pct', 0.0)
+                    if isinstance(yield_pct, (int, float)) and yield_pct > MAX_SANE_YIELD_PCT:
+                        cleaned = True
+                        continue
+                    cache[key] = val
             else:
                 cleaned = True
         except Exception as e:
@@ -124,8 +129,8 @@ def is_cache_fresh(entry, today):
 
 def parse_html_for_dividends(soup, market_map, cache):
     """
-    針對快取中尚無資料的個股，從現有 HTML 的 quant-data 標籤提取非零殖利率作為初始參考值。
-    （不寫入 updated_at，後續執行時會依配額逐步向 Yahoo Finance 校準為精確每股配息。）
+    針對快取中尚無資料的個股，從現有 HTML（新版 data-* 屬性或舊版 span.quant-data）
+    提取合理範圍內（0 < 殖利率 <= 30%）的殖利率作為初始參考值。
     """
     a_tags = find_ticker_tags(soup)
     span_pattern = re.compile(r"\[\$?([\d\.]+)\s*\|\s*([▲▼\-]?\s*[\d\.]+)%\s*\|\s*殖\s*([\d\.]+)%\]")
@@ -140,24 +145,38 @@ def parse_html_for_dividends(soup, market_map, cache):
         if isinstance(ticker_entry, dict) and ticker_entry.get('dividend_rate') is not None:
             continue
 
-        span = tag.find_next_sibling('span', class_='quant-data')
-        if span:
-            match = span_pattern.search(span.text)
-            if match:
-                try:
-                    price = float(match.group(1))
-                    yield_pct = float(match.group(3))
-                    if price > 0 and yield_pct > 0:
-                        div_rate = round((price * yield_pct / 100.0), 4)
-                        cache[resolved_ticker] = {
-                            "dividend_rate": div_rate,
-                            "last_price": price,
-                            "yield_pct": yield_pct,
-                            "source": "html_seed"
-                        }
-                        updated_cache = True
-                except Exception:
-                    pass
+        price = None
+        yield_pct = None
+
+        # 優先讀取新版卡片的 data-price / data-yield 屬性
+        if tag.get('data-price') and tag.get('data-yield'):
+            try:
+                price = float(tag['data-price'])
+                yield_pct = float(tag['data-yield'])
+            except ValueError:
+                price = yield_pct = None
+
+        # 相容舊版 <span class="quant-data">
+        if price is None or yield_pct is None:
+            span = tag.find_next_sibling('span', class_='quant-data')
+            if span:
+                match = span_pattern.search(span.text)
+                if match:
+                    try:
+                        price = float(match.group(1))
+                        yield_pct = float(match.group(3))
+                    except ValueError:
+                        price = yield_pct = None
+
+        if price and yield_pct and price > 0 and 0 < yield_pct <= MAX_SANE_YIELD_PCT:
+            div_rate = round((price * yield_pct / 100.0), 4)
+            cache[resolved_ticker] = {
+                "dividend_rate": div_rate,
+                "last_price": price,
+                "yield_pct": yield_pct,
+                "source": "html_seed"
+            }
+            updated_cache = True
 
     return updated_cache
 
@@ -168,24 +187,31 @@ def extract_dividend_rate_from_info(info, fallback_price):
     優先採用金額欄位（trailingAnnualDividendRate / dividendRate），
     避免 dividendYield 在不同 yfinance 版本間的百分比/小數單位歧義。
     """
+    price = info.get('previousClose') or info.get('regularMarketPreviousClose') or fallback_price
+    valid_price = isinstance(price, (int, float)) and not math.isnan(price) and price > 0
+
     for rate_key in ('trailingAnnualDividendRate', 'dividendRate'):
         val = info.get(rate_key)
         if isinstance(val, (int, float)) and not math.isnan(val) and val > 0:
-            return round(float(val), 4)
+            rate = round(float(val), 4)
+            if not valid_price or (rate / float(price)) * 100.0 <= MAX_SANE_YIELD_PCT:
+                return rate
 
-    price = info.get('previousClose') or info.get('regularMarketPreviousClose') or fallback_price
-    if not isinstance(price, (int, float)) or math.isnan(price) or price <= 0:
+    if not valid_price:
         return 0.0
 
     # trailingAnnualDividendYield 在 yfinance 中固定為小數（例如 0.035 = 3.5%）
     trailing_yield = info.get('trailingAnnualDividendYield')
     if isinstance(trailing_yield, (int, float)) and not math.isnan(trailing_yield) and trailing_yield > 0:
-        return round(float(trailing_yield) * float(price), 4)
+        yield_pct = float(trailing_yield) * 100.0
+        if yield_pct <= MAX_SANE_YIELD_PCT:
+            return round(float(trailing_yield) * float(price), 4)
 
     # 新版 yfinance 的 dividendYield 為百分比數值（例如 3.5 = 3.5%）
     div_yield = info.get('dividendYield')
     if isinstance(div_yield, (int, float)) and not math.isnan(div_yield) and div_yield > 0:
-        return round((float(div_yield) / 100.0) * float(price), 4)
+        if float(div_yield) <= MAX_SANE_YIELD_PCT:
+            return round((float(div_yield) / 100.0) * float(price), 4)
 
     return 0.0
 
@@ -255,30 +281,102 @@ def download_single_ticker_fallback(ticker):
     return ticker, None, None
 
 
-def generate_span_tag(price, pct_change, yield_pct):
+def build_card_metrics_html(price, pct_change, yield_pct):
     """
-    依據漲跌幅強度生成「決策標籤」注入 HTML。
+    生成新版個股卡片底部的報價與漲跌幅 HTML 區塊（<div class="stock-metrics">）。
     """
-    if pct_change is None or price is None:
-        return ""
+    if pct_change > 0:
+        dir_cls = "up"
+        change_str = f"▲ {abs(pct_change)}%"
+    elif pct_change < 0:
+        dir_cls = "down"
+        change_str = f"▼ {abs(pct_change)}%"
+    else:
+        dir_cls = "flat"
+        change_str = "0.0%"
 
-    # 訊號強度標籤
-    signal_label = ""
+    signal_html = ""
+    signal_attr = ""
     if pct_change >= 5.0:
-        signal_label = " 🔥 HOT"
+        signal_html = '<span class="sig-tag sig-hot" title="強勢 ≥5%">🔥</span>'
+        signal_attr = "hot"
     elif pct_change <= -3.0:
-        signal_label = " ⚠️ RISK"
+        signal_html = '<span class="sig-tag sig-risk" title="風險 ≤-3%">⚠️</span>'
+        signal_attr = "risk"
 
-    # 動能方向顏色與符號
-    color = "#e74c3c" if pct_change > 0 else "#2ecc71" if pct_change < 0 else "#7f8c8d"
-    sign = "▲" if pct_change > 0 else "▼" if pct_change < 0 else "-"
-
-    return (
-        f"<span class='quant-data' style='font-size: 11px; color: {color}; "
-        f"margin-left: 4px; font-weight: bold;'>"
-        f"[${price} | {sign} {abs(pct_change)}% | 殖 {yield_pct}%]{signal_label}"
-        f"</span>"
+    metrics_html = (
+        f'<div class="stock-metrics">'
+        f'<span class="stock-price">${price}</span>'
+        f'<span class="stock-change {dir_cls}">{change_str}{signal_html}</span>'
+        f'<span class="stock-yield">殖 {yield_pct}%</span>'
+        f'</div>'
     )
+    return metrics_html, signal_attr
+
+
+def update_ticker_tag(tag, price_val, pct_change, yield_pct):
+    """
+    更新個股標籤的量化數據：
+    - 若為新版 stock-card，直接更新 data-* 屬性與內部 .stock-metrics。
+    - 若為手動新增的純文字 <a> 標籤，自動升級為完整 stock-card 結構。
+    """
+    classes = tag.get('class', [])
+    if 'stock-card' not in classes:
+        raw_text = tag.get_text(strip=True)
+        m = re.match(r'^(.*?)\s*\(([^)]+)\)\s*$', raw_text)
+        if m:
+            s_name, s_code = m.group(1).strip(), m.group(2).strip()
+        else:
+            s_name = raw_text
+            s_code = tag.get('href', '').rstrip('/').split('/')[-1]
+
+        is_global = 'global-ticker' in classes or 'finance.yahoo.com' in tag.get('href', '')
+        new_classes = ['stock-card', 'ticker']
+        if is_global:
+            new_classes.append('global-ticker')
+        tag['class'] = new_classes
+        tag['rel'] = ['noopener', 'noreferrer']
+        tag['data-name'] = s_name
+        tag['data-code'] = s_code
+        tag['data-market'] = 'global' if is_global else 'tw'
+
+        # 繼承所屬聯盟與族群資訊
+        league_parent = tag.find_parent('div', class_='league-block')
+        if league_parent and league_parent.get('data-league'):
+            tag['data-league'] = league_parent['data-league']
+        sector_parent = tag.find_parent('section', class_='sector-card')
+        if sector_parent and sector_parent.get('data-sector'):
+            tag['data-sector'] = sector_parent['data-sector']
+            sec_name_el = sector_parent.find('h2', class_='sector-name')
+            if sec_name_el:
+                tag['data-sector-name'] = sec_name_el.get_text(strip=True)[:4]
+
+        # 清除舊文字並建立 .stock-top
+        tag.clear()
+        top_soup = BeautifulSoup(
+            f'<div class="stock-top"><span class="stock-name">{s_name}</span>'
+            f'<span class="stock-code">{s_code}</span></div>',
+            'html.parser'
+        ).div
+        tag.append(top_soup)
+
+        # 移除可能殘留的舊版相鄰 <span class="quant-data">
+        next_sibling = tag.find_next_sibling()
+        if next_sibling and next_sibling.name == 'span' and 'quant-data' in next_sibling.get('class', []):
+            next_sibling.decompose()
+
+    metrics_html, signal_attr = build_card_metrics_html(price_val, pct_change, yield_pct)
+    tag['data-price'] = str(price_val)
+    tag['data-change'] = str(pct_change)
+    tag['data-yield'] = str(yield_pct)
+    tag['data-signal'] = signal_attr
+
+    new_metrics = BeautifulSoup(metrics_html, 'html.parser').div
+    existing_metrics = tag.find('div', class_='stock-metrics')
+    if existing_metrics:
+        existing_metrics.replace_with(new_metrics)
+    else:
+        tag.append(new_metrics)
 
 
 def main():
@@ -297,7 +395,7 @@ def main():
     # 1. 載入台股清單對照字典
     market_map = load_market_map(MARKET_TXT)
 
-    # 2. 載入並清理股息快取，並從 HTML 補齊初始種子值
+    # 2. 載入並清理股息快取，並從 HTML 補齊合理範圍內的初始種子值
     dividend_cache, cache_cleaned = load_dividend_cache(CACHE_FILE)
     seeded_from_html = parse_html_for_dividends(soup, market_map, dividend_cache)
     cache_dirty = [cache_cleaned or seeded_from_html]
@@ -359,7 +457,7 @@ def main():
             futures = {}
             for idx, t in enumerate(missing_tickers):
                 if idx > 0:
-                    time.sleep(0.35)  # 實際於發送請求前節流，避免同時湧入過多連線
+                    time.sleep(0.35)
                 futures[executor.submit(download_single_ticker_fallback, t)] = t
 
             for future in concurrent.futures.as_completed(futures):
@@ -374,14 +472,13 @@ def main():
                 except Exception as e:
                     print(f"  [RETRY ERROR] {ticker}: {e}")
 
-    # 6. 計算與更新 HTML 標籤
+    # 6. 計算與更新 HTML 個股卡片
     up_count = 0
     down_count = 0
     strong_count = 0
     success_count = 0
     refresh_budget = [MAX_DIVIDEND_REFRESH_PER_RUN]
 
-    # 優先將完全沒有股息紀錄（或未校準）的個股排入更新，其餘依排序處理
     ordered_tickers = sorted(
         price_data.keys(),
         key=lambda t: (
@@ -406,8 +503,9 @@ def main():
             ticker, curr_price, dividend_cache, today_tw, refresh_budget, cache_dirty
         )
 
-        # 計算殖利率 = 每股配息 / 最新股價 * 100
-        yield_pct = round((div_rate / curr_price) * 100, 2) if (div_rate and curr_price > 0) else 0.0
+        # 計算殖利率 = 每股配息 / 最新股價 * 100（並防禦極端異常值）
+        raw_yield = round((div_rate / curr_price) * 100, 2) if (div_rate and curr_price > 0) else 0.0
+        yield_pct = raw_yield if raw_yield <= MAX_SANE_YIELD_PCT else 0.0
 
         success_count += 1
         if pct_change > 0:
@@ -417,19 +515,9 @@ def main():
         elif pct_change < 0:
             down_count += 1
 
-        # 產生並注入新 span
         price_val = round(curr_price, 2)
-        new_span_html = generate_span_tag(price_val, pct_change, yield_pct)
-
         for tag in ticker_to_tags[ticker]:
-            new_span_soup = BeautifulSoup(new_span_html, 'html.parser').span
-            if new_span_soup:
-                next_sibling = tag.find_next_sibling()
-                if next_sibling and next_sibling.name == 'span' and \
-                   'quant-data' in next_sibling.get('class', []):
-                    next_sibling.replace_with(new_span_soup)
-                else:
-                    tag.insert_after(new_span_soup)
+            update_ticker_tag(tag, price_val, pct_change, yield_pct)
 
     if cache_dirty[0]:
         save_dividend_cache(dividend_cache, CACHE_FILE)
@@ -469,9 +557,9 @@ def main():
     if existing_hero:
         existing_hero.replace_with(hero_soup)
     else:
-        title_div = soup.find('div', class_='dashboard-title')
-        if title_div:
-            title_div.insert_after(hero_soup)
+        header_top = soup.find('div', class_='header-top')
+        if header_top:
+            header_top.insert_after(hero_soup)
 
     # 8. 寫回檔案
     with open(OUTPUT_FILE, 'w', encoding='utf-8') as file:
