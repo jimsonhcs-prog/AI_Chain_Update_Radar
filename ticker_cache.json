@@ -14,22 +14,25 @@
     "yield_pct": 10.2
   },
   "1503.TW": {
-    "dividend_rate": 5.1528,
-    "last_price": 169.5,
-    "source": "html_seed",
-    "yield_pct": 3.04
+    "dividend_rate": 5.0,
+    "last_price": 168.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.98
   },
   "1504.TW": {
-    "dividend_rate": 2.034,
-    "last_price": 60.0,
-    "source": "html_seed",
-    "yield_pct": 3.39
+    "dividend_rate": 2.0,
+    "last_price": 59.3,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 3.37
   },
   "1513.TW": {
-    "dividend_rate": 6.146,
-    "last_price": 140.0,
-    "source": "html_seed",
-    "yield_pct": 4.39
+    "dividend_rate": 6.0,
+    "last_price": 139.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 4.32
   },
   "1514.TW": {
     "dividend_rate": 1.961,
@@ -46,10 +49,11 @@
     "yield_pct": 0.0
   },
   "1519.TW": {
-    "dividend_rate": 11.2658,
-    "last_price": 619.0,
-    "source": "html_seed",
-    "yield_pct": 1.82
+    "dividend_rate": 10.0,
+    "last_price": 590.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.69
   },
   "1529.TW": {
     "dividend_rate": 0.476,
@@ -73,16 +77,18 @@
     "yield_pct": 0.89
   },
   "1590.TW": {
-    "dividend_rate": 29.172,
-    "last_price": 1020.0,
-    "source": "html_seed",
-    "yield_pct": 2.86
+    "dividend_rate": 28.59,
+    "last_price": 1005.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.84
   },
   "1605.TW": {
-    "dividend_rate": 0.5328,
-    "last_price": 29.6,
-    "source": "html_seed",
-    "yield_pct": 1.8
+    "dividend_rate": 0.5,
+    "last_price": 28.8,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.74
   },
   "1608.TW": {
     "dividend_rate": 2.0,
@@ -99,16 +105,18 @@
     "yield_pct": 2.54
   },
   "1611.TW": {
-    "dividend_rate": 0.8069,
-    "last_price": 9.19,
-    "source": "html_seed",
-    "yield_pct": 8.78
+    "dividend_rate": 0.8,
+    "last_price": 9.17,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 8.72
   },
   "1612.TW": {
-    "dividend_rate": 2.5571,
-    "last_price": 28.1,
-    "source": "html_seed",
-    "yield_pct": 9.1
+    "dividend_rate": 2.5,
+    "last_price": 27.7,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 9.03
   },
   "1618.TW": {
     "dividend_rate": 1.7,
@@ -118,10 +126,11 @@
     "yield_pct": 5.62
   },
   "1717.TW": {
-    "dividend_rate": 1.1384,
-    "last_price": 48.65,
-    "source": "html_seed",
-    "yield_pct": 2.34
+    "dividend_rate": 1.0,
+    "last_price": 46.2,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.16
   },
   "1722.TW": {
     "dividend_rate": 2.0,
@@ -131,10 +140,11 @@
     "yield_pct": 5.52
   },
   "1723.TW": {
-    "dividend_rate": 1.883,
-    "last_price": 70.0,
-    "source": "html_seed",
-    "yield_pct": 2.69
+    "dividend_rate": 1.85,
+    "last_price": 69.4,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.67
   },
   "1727.TW": {
     "dividend_rate": 0.15,
@@ -151,34 +161,39 @@
     "yield_pct": 2.97
   },
   "2049.TW": {
-    "dividend_rate": 1.989,
-    "last_price": 382.5,
-    "source": "html_seed",
-    "yield_pct": 0.52
+    "dividend_rate": 2.0,
+    "last_price": 379.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.53
   },
   "2059.TW": {
-    "dividend_rate": 46.8,
-    "last_price": 5850.0,
-    "source": "html_seed",
-    "yield_pct": 0.8
+    "dividend_rate": 51.0,
+    "last_price": 5220.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.98
   },
   "2301.TW": {
-    "dividend_rate": 4.9349,
-    "last_price": 215.5,
-    "source": "html_seed",
-    "yield_pct": 2.29
+    "dividend_rate": 5.5,
+    "last_price": 201.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.74
   },
   "2303.TW": {
-    "dividend_rate": 2.7732,
-    "last_price": 88.6,
-    "source": "html_seed",
-    "yield_pct": 3.13
+    "dividend_rate": 2.6,
+    "last_price": 82.1,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 3.17
   },
   "2308.TW": {
-    "dividend_rate": 12.654,
-    "last_price": 1110.0,
-    "source": "html_seed",
-    "yield_pct": 1.14
+    "dividend_rate": 11.6,
+    "last_price": 990.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.17
   },
   "2316.TW": {
     "dividend_rate": 2.0,
@@ -188,22 +203,25 @@
     "yield_pct": 1.36
   },
   "2317.TW": {
-    "dividend_rate": 7.4328,
-    "last_price": 228.0,
-    "source": "html_seed",
-    "yield_pct": 3.26
+    "dividend_rate": 7.2,
+    "last_price": 219.5,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 3.28
   },
   "2324.TW": {
-    "dividend_rate": 1.2018,
-    "last_price": 25.9,
-    "source": "html_seed",
-    "yield_pct": 4.64
+    "dividend_rate": 1.1,
+    "last_price": 25.95,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 4.24
   },
   "2327.TW": {
-    "dividend_rate": 6.887,
-    "last_price": 355.0,
-    "source": "html_seed",
-    "yield_pct": 1.94
+    "dividend_rate": 6.0,
+    "last_price": 319.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.88
   },
   "2329.TW": {
     "dividend_rate": 1.0,
@@ -213,10 +231,11 @@
     "yield_pct": 3.6
   },
   "2330.TW": {
-    "dividend_rate": 25.6815,
-    "last_price": 2195.0,
-    "source": "html_seed",
-    "yield_pct": 1.17
+    "dividend_rate": 28.0,
+    "last_price": 2065.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.36
   },
   "2337.TW": {
     "dividend_rate": 0.0,
@@ -240,10 +259,11 @@
     "yield_pct": 2.45
   },
   "2345.TW": {
-    "dividend_rate": 16.192,
-    "last_price": 1840.0,
-    "source": "html_seed",
-    "yield_pct": 0.88
+    "dividend_rate": 15.0,
+    "last_price": 1495.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.0
   },
   "2352.TW": {
     "dividend_rate": 1.0,
@@ -253,10 +273,11 @@
     "yield_pct": 3.62
   },
   "2353.TW": {
-    "dividend_rate": 1.3572,
-    "last_price": 29.0,
-    "source": "html_seed",
-    "yield_pct": 4.68
+    "dividend_rate": 1.3,
+    "last_price": 28.7,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 4.53
   },
   "2354.TW": {
     "dividend_rate": 1.5,
@@ -266,16 +287,18 @@
     "yield_pct": 3.15
   },
   "2356.TW": {
-    "dividend_rate": 2.0908,
-    "last_price": 41.65,
-    "source": "html_seed",
-    "yield_pct": 5.02
+    "dividend_rate": 2.0,
+    "last_price": 39.8,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 5.03
   },
   "2357.TW": {
-    "dividend_rate": 43.0056,
-    "last_price": 792.0,
-    "source": "html_seed",
-    "yield_pct": 5.43
+    "dividend_rate": 42.0,
+    "last_price": 781.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 5.38
   },
   "2359.TW": {
     "dividend_rate": 1.0,
@@ -285,10 +308,11 @@
     "yield_pct": 0.87
   },
   "2360.TW": {
-    "dividend_rate": 21.736,
-    "last_price": 1040.0,
-    "source": "html_seed",
-    "yield_pct": 2.09
+    "dividend_rate": 19.5,
+    "last_price": 870.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.24
   },
   "2367.TW": {
     "dividend_rate": 0.2,
@@ -298,10 +322,11 @@
     "yield_pct": 0.56
   },
   "2368.TW": {
-    "dividend_rate": 10.5576,
-    "last_price": 664.0,
-    "source": "html_seed",
-    "yield_pct": 1.59
+    "dividend_rate": 10.0,
+    "last_price": 587.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.7
   },
   "2371.TW": {
     "dividend_rate": 3.11,
@@ -311,28 +336,32 @@
     "yield_pct": 12.34
   },
   "2376.TW": {
-    "dividend_rate": 12.5902,
-    "last_price": 238.0,
-    "source": "html_seed",
-    "yield_pct": 5.29
+    "dividend_rate": 12.0,
+    "last_price": 236.5,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 5.07
   },
   "2377.TW": {
-    "dividend_rate": 4.4023,
-    "last_price": 133.0,
-    "source": "html_seed",
-    "yield_pct": 3.31
+    "dividend_rate": 4.2,
+    "last_price": 128.5,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 3.27
   },
   "2379.TW": {
-    "dividend_rate": 24.9679,
-    "last_price": 773.0,
-    "source": "html_seed",
-    "yield_pct": 3.23
+    "dividend_rate": 25.0,
+    "last_price": 856.0,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.92
   },
   "2382.TW": {
-    "dividend_rate": 16.7018,
-    "last_price": 285.5,
-    "source": "html_seed",
-    "yield_pct": 5.85
+    "dividend_rate": 15.6,
+    "last_price": 289.5,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 5.39
   },
   "2383.TW": {
     "dividend_rate": 26.82,
@@ -1655,17 +1684,52 @@
     "source": "html_seed",
     "yield_pct": 2.88
   },
+  "EQIX": {
+    "dividend_rate": 20.17,
+    "last_price": 1071.12,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.88
+  },
   "GE": {
     "dividend_rate": 1.7011,
     "last_price": 347.16,
     "source": "html_seed",
     "yield_pct": 0.49
   },
+  "GOOGL": {
+    "dividend_rate": 0.86,
+    "last_price": 292.7,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.29
+  },
+  "IBM": {
+    "dividend_rate": 6.74,
+    "last_price": 285.2,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 2.36
+  },
+  "INTC": {
+    "dividend_rate": 0.0,
+    "last_price": 57.55,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.0
+  },
   "LRCX": {
     "dividend_rate": 1.0019,
     "last_price": 175.78,
     "source": "html_seed",
     "yield_pct": 0.57
+  },
+  "META": {
+    "dividend_rate": 2.1,
+    "last_price": 737.79,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.28
   },
   "MMM": {
     "dividend_rate": 3.0062,
@@ -1679,17 +1743,45 @@
     "source": "html_seed",
     "yield_pct": 0.2
   },
+  "MSFT": {
+    "dividend_rate": 3.71,
+    "last_price": 464.3,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.8
+  },
   "MU": {
     "dividend_rate": 0.3835,
     "last_price": 767.0,
     "source": "html_seed",
     "yield_pct": 0.05
   },
+  "NVDA": {
+    "dividend_rate": 0.52,
+    "last_price": 142.46,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.37
+  },
+  "ORCL": {
+    "dividend_rate": 2.0,
+    "last_price": 120.15,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 1.66
+  },
   "PH": {
     "dividend_rate": 7.2254,
     "last_price": 938.37,
     "source": "html_seed",
     "yield_pct": 0.77
+  },
+  "PLTR": {
+    "dividend_rate": 0.0,
+    "last_price": 208.15,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.0
   },
   "QCOM": {
     "dividend_rate": 3.8563,
@@ -1702,6 +1794,20 @@
     "last_price": 153.16,
     "source": "html_seed",
     "yield_pct": 1.27
+  },
+  "SNOW": {
+    "dividend_rate": 0.0,
+    "last_price": 298.33,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.0
+  },
+  "SNPS": {
+    "dividend_rate": 0.0,
+    "last_price": 426.95,
+    "source": "yfinance",
+    "updated_at": "2026-12-25",
+    "yield_pct": 0.0
   },
   "TER": {
     "dividend_rate": 0.5743,
